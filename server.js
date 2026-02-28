@@ -68,28 +68,43 @@ io.on("connection", (socket) => {
 
         io.emit("receive_message", messagePayload);
     });
- 
-    socket.on("admin_action", (data) => {
+socket.on("admin_action", (data) => {
 
-        const { targetUsername, action, payload } = data;
+    const { targetUsername, action, payload } = data;
 
-        console.log("Admin Action:", data); 
-        for (let [socketId, user] of onlineUsers.entries()) {
+    console.log("Admin Action:", data); 
+    if (!targetUsername) {
 
-            if (user.name === targetUsername) {
+        io.emit("action_to_user", {
+            action,
+            payload
+        });
 
-                io.to(socketId).emit("action_to_user", {
-                    action,
-                    payload
-                });
+        console.log("Action sent to ALL users");
+        return;
+    } 
+    let found = false;
 
-                console.log(`Action sent to ${targetUsername}`);
+    for (let [socketId, user] of onlineUsers.entries()) {
 
-                break;
-            }
+        if (user.name === targetUsername) {
+
+            io.to(socketId).emit("action_to_user", {
+                action,
+                payload
+            });
+
+            console.log(`Action sent to ${targetUsername}`);
+            found = true;
+            break;
         }
+    }
 
-    }); 
+    if (!found) {
+        console.log("User not found:", targetUsername);
+    }
+
+});
     socket.on("disconnect", () => {
 
         const user = onlineUsers.get(socket.id);
