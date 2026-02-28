@@ -17,17 +17,20 @@ const io = new Server(server, {
     }
 }); 
 let guestCounter = 1;
-const onlineUsers = new Map(); 
-
+const onlineUsers = new Map();  
 io.on("connection", (socket) => {
 
     console.log("Client connected:", socket.id); 
     socket.on("authenticate", (data) => {
 
         const token = data?.token;
+        const username = data?.username;
+ 
+        if (socket.user) return;
 
         if (!token) { 
             const guestName = "Guest " + guestCounter++;
+
             socket.user = {
                 type: "guest",
                 name: guestName
@@ -35,31 +38,24 @@ io.on("connection", (socket) => {
 
             console.log(`${guestName} connected`);
 
-            io.emit("user_status_update", {
-                message: `${guestName} connected`
-            });
-
-        } else { 
-            const username = data.username || "UnknownUser";
-
+        } else {
+ 
             socket.user = {
                 type: "auth",
-                name: username
+                name: username || "UnknownUser"
             };
 
-            console.log(`${username} connected with token`);
-
-            io.emit("user_status_update", {
-                message: `${username} connected`
-            });
+            console.log(`${socket.user.name} connected with token`);
         }
 
         onlineUsers.set(socket.id, socket.user);
+ 
+        broadcastUserList();
+
     }); 
     socket.on("send_message", (data) => {
 
         const user = onlineUsers.get(socket.id);
-
         if (!user) return;
 
         const messagePayload = {
@@ -68,29 +64,60 @@ io.on("connection", (socket) => {
             timestamp: new Date()
         };
 
-        console.log("Message:", messagePayload); 
+        console.log("Message:", messagePayload);
+
         io.emit("receive_message", messagePayload);
+    });
+ 
+    socket.on("admin_action", (data) => {
+
+        const { targetUsername, action, payload } = data;
+
+        console.log("Admin Action:", data); 
+        for (let [socketId, user] of onlineUsers.entries()) {
+
+            if (user.name === targetUsername) {
+
+                io.to(socketId).emit("action_to_user", {
+                    action,
+                    payload
+                });
+
+                console.log(`Action sent to ${targetUsername}`);
+
+                break;
+            }
+        }
+
     }); 
     socket.on("disconnect", () => {
 
         const user = onlineUsers.get(socket.id);
 
         if (user) {
+
             console.log(`${user.name} disconnected`);
 
-            io.emit("user_status_update", {
-                message: `${user.name} disconnected`
-            });
-
             onlineUsers.delete(socket.id);
+
+            broadcastUserList();
         }
 
     });
 
-}); 
-app.get("/", (req, res) => {
-    res.send("Not Found, Found");
 });
+ 
+function broadcastUserList() {
+
+    const users = Array.from(onlineUsers.values());
+
+    io.emit("admin_user_list", users);
+
+} 
+app.get("/", (req, res) => {
+    res.send("Slow as fuck boii");
+});
+
 
 const PORT = process.env.PORT || 3000;
 
